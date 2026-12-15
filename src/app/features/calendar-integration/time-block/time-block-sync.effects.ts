@@ -99,12 +99,19 @@ export class TimeBlockSyncEffects {
     () =>
       this._actions$.pipe(
         ofType(
+          TaskSharedActions.addTask,
           TaskSharedActions.scheduleTaskWithTime,
           TaskSharedActions.reScheduleTaskWithTime,
           TaskSharedActions.applyShortSyntax,
           TaskSharedActions.updateTask,
         ),
         map((action): TimeBlockQueueRequest | null => {
+          // A task born scheduled (e.g. an assistant/MCP capture with a due
+          // time) is created in one op, without scheduleTaskWithTime.
+          if (action.type === TaskSharedActions.addTask.type) {
+            const a = action as ReturnType<typeof TaskSharedActions.addTask>;
+            return a.task.dueWithTime ? { taskId: a.task.id, operation: 'upsert' } : null;
+          }
           if (action.type === TaskSharedActions.applyShortSyntax.type) {
             const a = action as ReturnType<typeof TaskSharedActions.applyShortSyntax>;
             return a.schedulingInfo?.dueWithTime

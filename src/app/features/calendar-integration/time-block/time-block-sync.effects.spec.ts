@@ -16,6 +16,7 @@ import { TimeBlockDeleteSidecarService } from './time-block-delete-sidecar.servi
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { selectEnabledIssueProviders } from '../../issue/store/issue-provider.selectors';
 import { DEFAULT_TASK, Task, TaskWithDueTime } from '../../tasks/task.model';
+import { WorkContextType } from '../../work-context/work-context.model';
 import { selectAllTasksWithDueTimeSorted } from '../../tasks/store/task.selectors';
 import { IssueProviderActions } from '../../issue/store/issue-provider.actions';
 
@@ -354,6 +355,34 @@ describe('TimeBlockSyncEffects', () => {
     tick(COALESCE_MS);
     expect(upsertEventSpy).toHaveBeenCalledTimes(1);
     expect(upsertEventSpy.calls.mostRecent().args[0]).toBe('task-1');
+    flush();
+  }));
+
+  it('upserts on addTask only when the new task is already scheduled', fakeAsync(() => {
+    const addTaskProps = (
+      task: Task,
+    ): Parameters<typeof TaskSharedActions.addTask>[0] => ({
+      task,
+      workContextId: 'INBOX_PROJECT',
+      workContextType: WorkContextType.PROJECT,
+      isAddToBacklog: false,
+      isAddToBottom: false,
+    });
+
+    // Unscheduled new task → no calendar write.
+    actions$.next(
+      TaskSharedActions.addTask(
+        addTaskProps(createTask('plain-1', { dueWithTime: undefined })),
+      ),
+    );
+    tick(COALESCE_MS);
+    expect(upsertEventSpy).not.toHaveBeenCalled();
+
+    // Task created with a due time (assistant capture) → one upsert.
+    actions$.next(TaskSharedActions.addTask(addTaskProps(createTask('timed-1'))));
+    tick(COALESCE_MS);
+    expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+    expect(upsertEventSpy.calls.mostRecent().args[0]).toBe('timed-1');
     flush();
   }));
 
